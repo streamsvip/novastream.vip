@@ -420,6 +420,7 @@ function iniciarPanel(){
     npReembolsos = s.val() || {};
     renderReembolsos();
     renderResumen();
+    renderTablaVentas();
   }, () => { npReembolsos = {}; renderReembolsos(); });
 
   /* Renovaciones de mis productos */
@@ -450,6 +451,7 @@ function sincronizarListenersCuentas(){
       renderCuentasProducto();
       renderResumen();
       refrescarVencimientos();
+      renderTablaVentas();
       npRevisarCarga();
     }, () => { npCuentas[pid] = {}; npRevisarCarga(); });
   });
@@ -2290,37 +2292,244 @@ async function cambiarClavePorCorreo(event){
    VENTAS
 ========================================================= */
 
+/* =========================================================
+   MIS VENTAS (v16)
+   Cada venta se une con la cuenta que se entregó, para mostrar
+   correo, vencimiento y estado, y poder editarla aquí mismo.
+
+   Cómo se une una venta con su cuenta (sin tocar la compra):
+   - Por producto + cliente.
+   - Las ventas reembolsadas (reembolso aprobado de esa compra)
+     ya no tienen cuenta: la cuenta volvió al stock.
+   - El resto se empareja con las cuentas que ese cliente tiene
+     hoy de ese producto, de la más reciente a la más antigua.
+========================================================= */
+
+let npVentasFiltro = { q: "", cat: "todas", estado: "todas", limite: 40 };
+
+const NP_VENTA_ESTADOS = {
+  activa:      { txt: "Activa",               cls: "ok"   },
+  porVencer:   { txt: "Por vencer",           cls: "warn" },
+  vencida:     { txt: "Vencida",              cls: "bad"  },
+  reembolsoPend:{ txt: "Reembolso en revisión", cls: "warn" },
+  reembolsada: { txt: "Reembolsada",          cls: "violeta" }
+};
+
+function filasVentas(){
+  const ahora = Date.now();
+
+  /* Reembolsos por compra + producto */
+  const reemb = {};
+  Object.values(npReembolsos).forEach(r => {
+    if (!r || !r.compraId) return;
+    const k = r.compraId + "|" + (r.productoId || "");
+    (reemb[k] = reemb[k] || []).push(r);
+  });
+
+  /* Ventas agrupadas por producto + cliente (más reciente primero) */
+  const grupos = {};
+  Object.keys(npVentas).forEach(id => {
+    const v = npVentas[id];
+    if (!v) return;
+    const k = (v.productoId || "") + "|" + (v.clienteId || "");
+    (grupos[k] = grupos[k] || []).push(id);
+  });
+
+  const filas = [];
+  Object.keys(grupos).forEach(k => {
+    const [pid, cli] = k.split("|");
+    const p = npProductos[pid] || {};
+    const dur = num(p.duracionDias);
+    const ids = grupos[k].sort((a, b) => ts(npVentas[b].fecha) - ts(npVentas[a].fecha));
+
+    /* Cuentas que este cliente tiene hoy de este producto */
+    const cuentas = npCuentas[pid] || {};
+    const suyas = Object.keys(cuentas)
+      .filter(cid => cuentas[cid] && cuentas[cid].compradorId === cli && estadoDe(cuentas[cid].estado, "disponible") === "usada")
+      .sort((a, b) => ts(cuentas[b].fechaVenta) - ts(cuentas[a].fechaVenta));
+
+    const usados = {};   // reembolsos ya asignados por compra
+    ids.forEach(id => {
+      const v = npVentas[id];
+      const kr = (v.compraId || "") + "|" + pid;
+      const lista = reemb[kr] || [];
+      usados[kr] = usados[kr] || 0;
+      const r = lista[usados[kr]];
+
+      let estado, cuenta = null, cid = "";
+      if (r && estadoDe(r.estado) === "aprobado") {
+        usados[kr]++;
+        estado = "reembolsada";
+      } else {
+        if (r && estadoDe(r.estado) === "pendiente") usados[kr]++;
+        if (suyas.length) { cid = suyas.shift(); cuenta = cuentas[cid]; }
+        estado = r && estadoDe(r.estado) === "pendiente" ? "reembolsoPend" : null;
+      }
+
+      const inicio = cuenta && cuenta.fechaVenta ? ts(cuenta.fechaVenta) : ts(v.fecha);
+      const vence = estado === "reembolsada" || dur <= 0 || dur >= 3650 ? 0 : sumarDuracion(inicio, dur);
+      const dias = vence ? Math.ceil((vence - ahora) / NP_MS_DIA) : null;
+
+      if (!estado) {
+        if (!vence) estado = "activa";
+        else if (vence <= ahora) estado = "vencida";
+        else if (dias <= NP_DIAS_AVISO) estado = "porVencer";
+        else estado = "activa";
+      }
+
+      filas.push({
+        id, v, pid, cid, cuenta,
+        servicio: v.productoNombre || p.nombre || pid || "-",
+        plataforma: String(v.plataforma || p.plataforma || "Sin categoría").trim() || "Sin categoría",
+        vence, dias, estado,
+        monto: montoVenta(v)
+      });
+    });
+  });
+
+  return filas.sort((a, b) => ts(b.v.fecha) - ts(a.v.fecha));
+}
+
+function filtrarVentasEstado(e){
+  npVentasFiltro.estado = e;
+  npVentasFiltro.limite = 40;
+  renderTablaVentas();
+  const t = $("npVentasBuscar");
+  if (t && e !== "todas") t.closest(".npPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function filtrarVentasCategoria(c){ npVentasFiltro.cat = c; npVentasFiltro.limite = 40; renderTablaVentas(); }
+function verMasVentas(){ npVentasFiltro.limite += 40; renderTablaVentas(); }
+
+function textoVence(f){
+  if (f.estado === "reembolsada") return '<span class="npVence muted">—</span>';
+  if (!f.vence) return '<span class="npVence muted">Sin vencimiento</span>';
+  let sub;
+  if (f.dias < 0)        sub = "Venció hace " + Math.abs(f.dias) + " día" + (Math.abs(f.dias) === 1 ? "" : "s");
+  else if (f.dias === 0) sub = "Vence hoy";
+  else if (f.dias === 1) sub = "Vence mañana";
+  else                   sub = "En " + f.dias + " días";
+  const cls = f.estado === "vencida" ? "bad" : f.estado === "porVencer" ? "warn" : "";
+  return '<span class="npVence ' + cls + '"><strong>' + esc(fechaCorta(f.vence)) + '</strong><small>' + sub + '</small></span>';
+}
+
+async function copiarCuentaVenta(pid, cid){
+  const c = (npCuentas[pid] || {})[cid];
+  if (!c) return;
+  const txt = [
+    (npProductos[pid] || {}).nombre || "",
+    "Correo: " + (c.correo || ""),
+    c.clave  ? "Contraseña: " + c.clave : "",
+    c.perfil ? "Perfil: " + c.perfil : "",
+    c.pin    ? "PIN: " + c.pin : ""
+  ].filter(Boolean).join("\n");
+  try { await navigator.clipboard.writeText(txt); ok("Datos de la cuenta copiados."); }
+  catch (e) { avisa("No se pudo copiar. Copia los datos manualmente."); }
+}
+
 function renderTablaVentas(){
   const tbody = $("npTablaVentas");
   if (!tbody) return;
 
-  const ids = Object.keys(npVentas).sort((a,b) => ts(npVentas[b].fecha) - ts(npVentas[a].fecha));
+  const todas = filasVentas();
+  const limite = Date.now() - NP_RETENCION_MS;
 
-  if (!ids.length) {
+  /* Contadores de las tarjetas (sobre todas las ventas) */
+  const tot = { activa: 0, porVencer: 0, vencida: 0, reembolsada: 0, reembolsoPend: 0 };
+  todas.forEach(f => { tot[f.estado]++; });
+  setTxt("npVStatActivas", String(tot.activa + tot.reembolsoPend));
+  setTxt("npVStatPorVencer", String(tot.porVencer));
+  setTxt("npVStatVencidas", String(tot.vencida));
+  document.querySelectorAll(".npVStat").forEach(b => b.classList.remove("on"));
+  const sel = document.querySelector(".npVStat." + npVentasFiltro.estado);
+  if (sel) sel.classList.add("on");
+
+  if (!todas.length) {
+    ["npVentasCats","npVentasEstados"].forEach(id => { const e = $(id); if (e) e.innerHTML = ""; });
+    setTxt("npVentasConteo", "");
     tbody.innerHTML = '<tr><td colspan="8" class="npTdEmpty"><div class="npEmpty">Todavía no hay ventas registradas.</div></td></tr>';
+    const mas = $("npVentasMas"); if (mas) mas.innerHTML = "";
     return;
   }
 
-  const limite = Date.now() - NP_RETENCION_MS;
+  /* Búsqueda: correo de la cuenta, cliente, servicio, plataforma */
+  const q = norm(npVentasFiltro.q);
+  const porTexto = todas.filter(f => !q || norm([
+    f.servicio, f.plataforma, f.v.clienteNombre, f.v.clienteCorreo,
+    f.cuenta && f.cuenta.correo, f.cuenta && f.cuenta.perfil
+  ].join(" ")).includes(q));
 
-  tbody.innerHTML = ids.map(id => {
-    const v = npVentas[id];
-    const m = montoVenta(v);
+  /* Categorías */
+  const cuentaCat = {};
+  porTexto.forEach(f => { cuentaCat[f.plataforma] = (cuentaCat[f.plataforma] || 0) + 1; });
+  const cats = Object.keys(cuentaCat).sort((a, b) => a.localeCompare(b, "es"));
+  if (npVentasFiltro.cat !== "todas" && !cuentaCat[npVentasFiltro.cat]) npVentasFiltro.cat = "todas";
+  const boxCats = $("npVentasCats");
+  if (boxCats) boxCats.innerHTML =
+    '<button type="button" class="npChip' + (npVentasFiltro.cat === "todas" ? " on" : "") + '" onclick="filtrarVentasCategoria(\'todas\')">Todos los servicios<b>' + porTexto.length + '</b></button>' +
+    cats.map(c => '<button type="button" class="npChip' + (npVentasFiltro.cat === c ? " on" : "") + '" onclick="filtrarVentasCategoria(\'' + escJS(c) + '\')">' +
+      esc(c) + '<b>' + cuentaCat[c] + '</b></button>').join("");
+
+  const porCat = porTexto.filter(f => npVentasFiltro.cat === "todas" || f.plataforma === npVentasFiltro.cat);
+
+  /* Estados */
+  const cEst = { todas: porCat.length, activa: 0, porVencer: 0, vencida: 0, reembolsada: 0 };
+  porCat.forEach(f => { cEst[f.estado === "reembolsoPend" ? "activa" : f.estado]++; });
+  const boxEst = $("npVentasEstados");
+  if (boxEst) boxEst.innerHTML = [["todas","Todas"],["activa","Activas"],["porVencer","Por vencer"],["vencida","Vencidas"],["reembolsada","Reembolsadas"]]
+    .map(([k, t]) => '<button type="button" class="npChip mini v-' + k + (npVentasFiltro.estado === k ? " on" : "") +
+      '" onclick="filtrarVentasEstado(\'' + k + '\')">' + t + '<b>' + cEst[k] + '</b></button>').join("");
+
+  const filas = porCat.filter(f => npVentasFiltro.estado === "todas" ||
+    (npVentasFiltro.estado === "activa" ? (f.estado === "activa" || f.estado === "reembolsoPend") : f.estado === npVentasFiltro.estado));
+
+  setTxt("npVentasConteo", "Mostrando " + Math.min(filas.length, npVentasFiltro.limite) + " de " + filas.length +
+    " venta" + (filas.length === 1 ? "" : "s") + (filas.length !== todas.length ? " (de " + todas.length + " en total)" : "") + ".");
+
+  if (!filas.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="npTdEmpty"><div class="npEmpty">No hay ventas con estos filtros.</div></td></tr>';
+    const mas = $("npVentasMas"); if (mas) mas.innerHTML = "";
+    return;
+  }
+
+  tbody.innerHTML = filas.slice(0, npVentasFiltro.limite).map(f => {
+    const v = f.v, c = f.cuenta;
+    const est = NP_VENTA_ESTADOS[f.estado];
+    const estTxt = f.estado === "porVencer" && f.dias != null
+      ? (f.dias <= 0 ? "Vence hoy" : "Vence en " + f.dias + " d") : est.txt;
     const congelada = ts(v.fecha) >= limite;
 
-    return '<tr>' +
-      '<td class="txt"><strong>' + esc(v.productoNombre || v.productoId || "-") + '</strong></td>' +
-      '<td class="txt">' + esc(v.clienteNombre || "-") + '</td>' +
-      '<td>' + esc(fechaLarga(v.fecha)) + '</td>' +
-      '<td>' + badge(v.estado || "entregada") + '</td>' +
-      '<td>' + usd(m) + '</td>' +
-      '<td style="color:#8ff5e0;">$0.00</td>' +
-      '<td><strong style="color:#bdfff6;">' + usd(m) + '</strong></td>' +
-      '<td>' + (congelada
-        ? '<span class="npBadge warn">Congelado 24h</span>'
-        : '<span class="npBadge ok">Retirable</span>') + '</td>' +
+    const cuentaHtml = c
+      ? '<div class="npVCuenta"><strong>' + esc(c.correo || "-") + '</strong><small>' +
+          [c.clave ? "Clave: " + esc(c.clave) : "", c.perfil ? "Perfil " + esc(c.perfil) : "", c.pin ? "PIN " + esc(c.pin) : ""]
+            .filter(Boolean).join(" · ") + '</small>' +
+          (c.reemplazada ? '<span class="npVTag">🔄 Reemplazada</span>' : '') +
+        '</div>'
+      : '<span class="npVence muted">' + (f.estado === "reembolsada" ? "Volvió a tu stock" : "Sin cuenta de stock") + '</span>';
+
+    return '<tr class="npVFila ' + f.estado + '">' +
+      '<td class="txt"><strong>' + esc(f.servicio) + '</strong><span class="npTdSub">' + esc(f.plataforma) + '</span></td>' +
+      '<td class="txt">' + cuentaHtml + '</td>' +
+      '<td class="txt"><div class="npVCuenta"><strong>' + esc(v.clienteNombre || "-") + '</strong>' +
+        (v.clienteCorreo ? '<small>' + esc(v.clienteCorreo) + '</small>' : '') + '</div></td>' +
+      '<td><span class="npVence"><strong>' + esc(fechaCorta(v.fecha)) + '</strong><small>' + esc(new Date(ts(v.fecha)).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })) + '</small></span></td>' +
+      '<td>' + textoVence(f) + '</td>' +
+      '<td><span class="npBadge ' + est.cls + '">' + esc(estTxt) + '</span></td>' +
+      '<td><span class="npVence"><strong style="color:#bdfff6;">' + usd(f.monto) + '</strong><small>' +
+        (congelada ? "⏳ Congelado 24h" : "✓ Retirable") + '</small></span></td>' +
+      '<td><div class="npActionRow">' +
+        (c
+          ? '<button class="npBtnMini edit" onclick="abrirModalEditarCuenta(\'' + escJS(f.pid) + '\',\'' + escJS(f.cid) + '\')">✏️ Editar</button>' +
+            '<button class="npBtnMini toggle" onclick="copiarCuentaVenta(\'' + escJS(f.pid) + '\',\'' + escJS(f.cid) + '\')">📋 Copiar</button>'
+          : '<span class="npVence muted">—</span>') +
+      '</div></td>' +
     '</tr>';
   }).join("");
+  etiquetarTabla(tbody);
+
+  const mas = $("npVentasMas");
+  if (mas) mas.innerHTML = filas.length > npVentasFiltro.limite
+    ? '<button type="button" class="npBtn npBtnGhost" onclick="verMasVentas()">Ver más ventas (' + (filas.length - npVentasFiltro.limite) + ' restantes)</button>'
+    : "";
 }
 
 /* =========================================================
@@ -2584,8 +2793,14 @@ async function resolverReembolso(id, nuevoEstado){
     }
   }
 
-  const devuelveCuenta = aceptar && r.productoId && r.cuentaId &&
-                         npCuentas[r.productoId] && npCuentas[r.productoId][r.cuentaId];
+  /* v16: la cuenta solo vuelve al stock si sigue en manos de ESTE
+     cliente. Si ya se revendió (a él o a otro), no se toca. */
+  const cuentaR = r.productoId && r.cuentaId && npCuentas[r.productoId] ? npCuentas[r.productoId][r.cuentaId] : null;
+  const devuelveCuenta = !!(aceptar && cuentaR &&
+                         estadoDe(cuentaR.estado, "disponible") === "usada" &&
+                         cuentaR.compradorId === r.clienteId &&
+                         (!r.fechaCompra || !cuentaR.fechaVenta || ts(cuentaR.fechaVenta) <= num(r.fechaCompra) + 60000 ||
+                          ts(cuentaR.fechaVenta) <= num(r.fecha)));
 
   const seguro = await confirmar(
     aceptar ? "Aceptar reembolso" : "Rechazar reembolso",
@@ -3436,6 +3651,9 @@ function prepararFormularios(){
 
   const pickQ = $("npPickBuscar");
   if (pickQ) pickQ.addEventListener("input", () => { npPick.q = pickQ.value; renderPickerCuentas(); });
+
+  const ventQ = $("npVentasBuscar");
+  if (ventQ) ventQ.addEventListener("input", () => { npVentasFiltro.q = ventQ.value; npVentasFiltro.limite = 40; renderTablaVentas(); });
 
   const prodQ = $("npProdBuscar");
   if (prodQ) prodQ.addEventListener("input", () => { npProdFiltro.q = prodQ.value; renderTablaProductos(); });
