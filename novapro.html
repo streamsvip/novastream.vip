@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 
 <link rel="preconnect" href="https://novastream-aeb9d-default-rtdb.firebaseio.com" crossorigin>
-<link rel="stylesheet" href="novapro.css?v=14" />
+<link rel="stylesheet" href="novapro.css?v=16" />
 <link rel="stylesheet" href="tickets.css?v=1" />
 </head>
 <body class="npCargandoPanel">
@@ -485,18 +485,38 @@
 
     <!-- ================= VENTAS ================= -->
     <section class="npSection" id="section-ventas">
-      <div class="npGridStats cols2">
-        <div class="npCard npStat"><span>Ventas hoy</span><strong id="npStatVentasHoy2">0</strong></div>
-        <div class="npCard npStat"><span>Ventas totales</span><strong id="npStatVentasTotales2">0</strong></div>
+      <div class="npVentasStats">
+        <button type="button" class="npCard npVStat" onclick="filtrarVentasEstado('todas')">
+          <span>Ventas hoy</span><strong id="npStatVentasHoy2">0</strong><small>Total: <b id="npStatVentasTotales2">0</b></small>
+        </button>
+        <button type="button" class="npCard npVStat activa" onclick="filtrarVentasEstado('activa')">
+          <span>Activas</span><strong id="npVStatActivas">0</strong><small>Cuentas vigentes</small>
+        </button>
+        <button type="button" class="npCard npVStat porVencer" onclick="filtrarVentasEstado('porVencer')">
+          <span>Por vencer</span><strong id="npVStatPorVencer">0</strong><small>En los próximos 5 días</small>
+        </button>
+        <button type="button" class="npCard npVStat vencida" onclick="filtrarVentasEstado('vencida')">
+          <span>Vencidas</span><strong id="npVStatVencidas">0</strong><small>Ya terminó su plazo</small>
+        </button>
       </div>
+
       <div class="npCard npPanel">
-        <div class="npPanelHead"><div><h3>Mis ventas</h3><p>100% de cada venta se acredita a tu saldo (retirable 24h después).</p></div></div>
-        <div class="npTableWrap">
-          <table class="npTable">
-            <thead><tr><th>Producto</th><th>Cliente</th><th>Fecha</th><th>Estado</th><th>Precio</th><th>Comisión</th><th>Tu ganancia</th><th>Saldo</th></tr></thead>
+        <div class="npPanelHead"><div><h3>Mis ventas</h3><p>Busca por correo o servicio, revisa los vencimientos y edita las cuentas entregadas desde aquí.</p></div></div>
+
+        <div class="npFiltroBar">
+          <input type="search" id="npVentasBuscar" class="npBuscador" placeholder="🔎 Buscar por correo de la cuenta, cliente o servicio…" autocomplete="off" />
+          <div class="npChips" id="npVentasCats"></div>
+          <div class="npChips npChipsEstado" id="npVentasEstados"></div>
+          <div class="npFiltroConteo" id="npVentasConteo"></div>
+        </div>
+
+        <div class="npTableWrap npTableCards" data-hint="no">
+          <table class="npTable npTablaVentas">
+            <thead><tr><th>Servicio</th><th>Cuenta entregada</th><th>Cliente</th><th>Vendida</th><th>Vence</th><th>Estado</th><th>Ganancia</th><th>Acciones</th></tr></thead>
             <tbody id="npTablaVentas"><tr><td colspan="8" class="npTdEmpty"><div class="npEmpty">Todavía no hay ventas registradas.</div></td></tr></tbody>
           </table>
         </div>
+        <div class="npVentasMas" id="npVentasMas"></div>
       </div>
     </section>
 
@@ -790,6 +810,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 
 <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
-<script src="novapro.js?v=14"></script>
+<script src="novapro.js?v=16"></script>
 </body>
 </html>
