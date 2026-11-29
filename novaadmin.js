@@ -1682,7 +1682,19 @@ async function aprobarReembolso(id) {
     const productoId = String(item.productoId || "").trim();
     const cuentaId = String(item.cuentaId || "").trim();
 
+    /* v16: solo vuelve al stock si la cuenta sigue en manos de ESTE
+       cliente (si ya se revendió, no se le quita al nuevo comprador). */
+    let cuentaDelCliente = false;
     if (productoId && cuentaId) {
+      try {
+        const cc = (await db.ref("cuentas/" + productoId + "/" + cuentaId).get()).val();
+        cuentaDelCliente = !!cc && cc.compradorId === clienteId &&
+          (!item.fechaCompra || !cc.fechaVenta || Number(cc.fechaVenta) <= Number(item.fechaCompra) + 60000 ||
+           Number(cc.fechaVenta) <= Number(item.fecha || 0));
+      } catch (e) { cuentaDelCliente = false; }
+    }
+
+    if (cuentaDelCliente) {
       const base = "cuentas/" + productoId + "/" + cuentaId + "/";
       updates[base + "estado"] = "disponible";
       updates[base + "compradorId"] = null;
