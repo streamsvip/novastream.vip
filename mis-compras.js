@@ -374,10 +374,22 @@ function sumarDuracion(inicioMs, dias){
   return f.getTime();
 }
 
-function infoRenovaciones(cuentaId){
+/* ⭐ v16: una renovación o un reembolso pertenece a UNA compra.
+   Una misma cuenta puede volver al stock (por un reembolso) y
+   venderse otra vez, incluso al mismo cliente. Por eso ya no basta
+   con comparar la cuenta: se compara también la compra
+   (compraId) y, en registros antiguos sin compraId, que la
+   solicitud sea posterior a la fecha de esa compra. */
+function esDeEstaCompra(r, cuentaId, compraId, fechaCompra){
+  if (!r || r.cuentaId !== cuentaId) return false;
+  if (r.compraId) return r.compraId === compraId;
+  return num(r.fecha) >= num(fechaCompra);
+}
+
+function infoRenovaciones(cuentaId, compraId, fechaCompra){
   const info = { dias: 0, lista: [], aceptadas: 0, pendientes: 0, canceladas: 0, ultimaFecha: 0 };
   Object.values(mcRenovaciones).forEach(r => {
-    if (!r || r.cuentaId !== cuentaId) return;
+    if (!esDeEstaCompra(r, cuentaId, compraId, fechaCompra)) return;
     const est = String(r.estado || "").toLowerCase();
     if (est === "aceptada"){
       info.aceptadas++;
@@ -396,10 +408,10 @@ function infoRenovaciones(cuentaId){
 }
 
 /* Devuelve la solicitud de reembolso MÁS RECIENTE de esa cuenta */
-function infoReembolso(cuentaId){
+function infoReembolso(cuentaId, compraId, fechaCompra){
   let ultimo = null;
   Object.values(mcReembolsos).forEach(r => {
-    if (!r || r.cuentaId !== cuentaId) return;
+    if (!esDeEstaCompra(r, cuentaId, compraId, fechaCompra)) return;
     if (!ultimo || num(r.fecha) > num(ultimo.fecha)) ultimo = r;
   });
   if (!ultimo) return null;
@@ -435,8 +447,8 @@ function reconstruirFilas(){
         const cuentaId = cuentaReal || (it.productoId + "_" + compraId + "_" + aIdx);
         const fechaCompra = num(c.fecha);
 
-        const ren = infoRenovaciones(cuentaId);
-        const reemb = infoReembolso(cuentaId);
+        const ren = infoRenovaciones(cuentaId, compraId, fechaCompra);
+        const reemb = infoReembolso(cuentaId, compraId, fechaCompra);
         const dias = num(it.duracionDias) + ren.dias;
 
         /* Datos de acceso: copia de la compra, o los vivos si existen */
