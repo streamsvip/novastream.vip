@@ -59,6 +59,8 @@ body.xmas .nvaBooting{ overflow-y:auto; }
 body.xmas .nvaBootingBox{ margin:auto; }
 body.xmas .nvaBootingBox .xmEscena{ max-height:22vh; }
 
+.xmGuirnalda.xmPanel{ position:absolute; }
+@media (max-width:820px){ .xmPanel{ display:none !important; } }
 @media (max-width:760px){
   .xmFranja{ padding:10px 14px; gap:12px; } .xmFranja strong{ font-size:16px; } .xmEsfera{ display:none; }
 }

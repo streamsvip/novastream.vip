@@ -540,6 +540,7 @@ table.npTable{ width:100%; min-width:900px; border-collapse:separate; border-spa
 
 .npRetiroLayout{ display:grid; grid-template-columns:minmax(0,420px) minmax(0,1fr); gap:16px; align-items:start; }
 .npRetiroFormCard{ margin-bottom:0; }
+.npRetiroLayout > *{ min-width:0; }
 .npRetiroForm{ display:flex; flex-direction:column; gap:16px; }
 
 .npRetiroMontoWrap{ position:relative; }
@@ -760,7 +761,7 @@ table.npTable{ width:100%; min-width:900px; border-collapse:separate; border-spa
 }
 
 @media (max-width:1150px){
-  .npRetiroLayout{ grid-template-columns:1fr; }
+  .npRetiroLayout{ grid-template-columns:minmax(0,1fr); }
 }
 
 @media (max-width:1200px){
@@ -1276,3 +1277,14 @@ body.npCargandoPanel{ overflow:hidden; }
 }
 
 .npTableCards .npTablaVentas td .npBadge{ align-self:flex-start; }
+
+/* Historial de retiros: en escritorio se desliza como antes */
+@media (min-width:821px){
+  #section-retiros .npTableCards table.npTable{ min-width:900px; }
+  #section-retiros .npTableCards .npTable td.txt{ white-space:nowrap; }
+}
+
+/* Métodos de pago en celular: 2 y 2 */
+@media (max-width:640px){
+  .npField.npFieldMetodo .npToggleGroupWrap{ grid-template-columns:1fr 1fr; }
+}

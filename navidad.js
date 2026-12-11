@@ -29,7 +29,7 @@
   }
 
   document.body.classList.add("xmas");
-  capa("xmGuirnalda", movil ? 12 : 32);
+  capa(panel ? "xmGuirnalda xmPanel" : "xmGuirnalda", movil ? 12 : 32);
 
   /* En admin y proveedor solo va la guirnalda, para que sigan ligeros */
   if (!panel) {

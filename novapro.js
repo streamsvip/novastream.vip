@@ -2665,6 +2665,7 @@ function renderTablaRetiros(){
       '<td>' + badge(estado) + extra + '</td>' +
     '</tr>';
   }).join("");
+  etiquetarTabla(tbody);
 }
 
 /* =========================================================
