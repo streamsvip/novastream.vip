@@ -976,3 +976,6 @@ body.nvaSideOpen .nvaOverlay{ display:block; }
 /* v7 — campo de posición al crear categoría */
 .nvaCatFieldOrden{ flex:0 0 150px; min-width:120px; }
 @media (max-width:640px){ .nvaCatFieldOrden{ flex:1 1 auto; } }
+
+/* Fluidez en celulares */
+@media (max-width:900px){ *{ backdrop-filter:none !important; } }

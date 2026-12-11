@@ -444,7 +444,12 @@ const NVA_PASOS = [
   ["retiros",    "Retiros"],
   ["reembolsos", "Reembolsos"],
   ["tickets",    "Tickets de soporte"],
-  ["ventas",     "Ventas"]
+  ["ventas",     "Ventas"],
+  ["categorias", "Categorías"],
+  ["stock",      "Stock"],
+  ["cuentas",    "Cuentas en stock"],
+  ["comisiones", "Comisiones"],
+  ["publicos",   "Tiendas"]
 ];
 let nvaPasosListos = {};
 let nvaBootTimers = [];
@@ -480,8 +485,7 @@ function nvaMostrarBooting(titulo, conPasos) {
         setTxt("nvaBootingNota", "Tu conexión está lenta. Puedes entrar y los datos terminarán de llegar solos.");
         const b = document.getElementById("nvaBootingSaltar");
         if (b) b.style.display = "";
-      }, 6000),
-      setTimeout(nvaOcultarBooting, 20000)
+      }, 25000)
     ];
   }
 }
@@ -968,17 +972,11 @@ function cargarPanel() {
   cargarProveedoresPublicos();
   cargarStock();
   cargarCategorias();
-
-  setTimeout(() => {
     cargarRetiros();
     cargarComisiones();
     cargarReembolsos();
     if (typeof cargarTickets === "function") cargarTickets(); else nvaPasoListo("tickets");
-  }, 300);
-
-  setTimeout(() => {
-    cargarVentas();
-  }, 900);
+  cargarVentas();
 }
 
 /* =========================================================
@@ -1615,8 +1613,9 @@ function cargarRetiros() {
 function cargarComisiones() {
   db.ref("comisiones").limitToLast(500).on("value", (snap) => {
     comisionesCache = snap.val() || {};
+    nvaPasoListo("comisiones");
     renderDashboard();
-  }, (err) => { comisionesCache = {}; avisarSinPermisos("comisiones", err); });
+  }, (err) => { nvaPasoListo("comisiones", true); comisionesCache = {}; avisarSinPermisos("comisiones", err); });
 }
 
 /* =========================================================
@@ -2395,10 +2394,12 @@ function renderCategorias() {
 function cargarCategorias() {
   db.ref("categorias").on("value", (snap) => {
     categoriasCache = snap.val() || {};
+    nvaPasoListo("categorias");
     renderCategorias();
     renderAvisoOptimizar();
   }, (err) => {
     categoriasCache = {};
+    nvaPasoListo("categorias", true);
     renderCategorias();
     console.error("categorias:", err.message);
   });
@@ -2575,6 +2576,8 @@ function cargarProductos() {
     productosCache = snap.val() || {};
     console.log("✅ productos:", Object.keys(productosCache).length);
     nvaPasoListo("productos");
+    /* Las cuentas se traen antes de abrir el panel */
+    if (!nvaPasosListos.cuentas) cargarCuentasStock(true).then(() => nvaPasoListo("cuentas"));
     renderAvisoOptimizar();
     /* Si la sección de stock está abierta, se refrescan sus cuentas */
     const secStock = document.getElementById("secStock");
@@ -2589,6 +2592,7 @@ function cargarProductos() {
   }, (err) => {
     productosCache = {};
     nvaPasoListo("productos", true);
+    nvaPasoListo("cuentas", true);
     renderStock();
     avisarSinPermisos("productos", err);
   });
@@ -2597,8 +2601,9 @@ function cargarProductos() {
 function cargarStock() {
   db.ref("stock").on("value", (snap) => {
     stockCache = snap.val() || {};
+    nvaPasoListo("stock");
     renderStock();
-  }, (err) => { stockCache = {}; renderStock(); console.error("stock:", err.message); });
+  }, (err) => { nvaPasoListo("stock", true); stockCache = {}; renderStock(); console.error("stock:", err.message); });
 }
 
 function sincronizarCuentas() {
@@ -2670,6 +2675,21 @@ function filaVenta(id, v, conAcciones = true, soloHora = false) {
     </tr>`;
 }
 
+/* Listas largas: 50 filas y botón «Ver más» */
+const nvaLimite = { usuarios: 50, ventas: 50 };
+
+function nvaFilaVerMas(clave, total) {
+  const faltan = total - nvaLimite[clave];
+  return faltan > 0
+    ? '<tr><td colspan="12"><button type="button" class="nvaBtnMini soft" onclick="nvaVerMas(\'' + clave + '\')">Ver más (' + faltan + ' restantes)</button></td></tr>'
+    : "";
+}
+
+function nvaVerMas(clave) {
+  nvaLimite[clave] += 50;
+  if (clave === "ventas") renderVentas(); else renderUsuarios();
+}
+
 function renderVentas() {
   const tbody = document.querySelector("#tablaVentas tbody");
   const tabla = document.getElementById("tablaVentas");
@@ -2696,7 +2716,8 @@ function renderVentas() {
     return;
   }
 
-  tbody.innerHTML = lista.map(({ id, v }) => filaVenta(id, v, true, false)).join("");
+  tbody.innerHTML = lista.slice(0, nvaLimite.ventas).map(({ id, v }) => filaVenta(id, v, true, false)).join("")
+    + nvaFilaVerMas("ventas", lista.length);
   tabla.classList.remove("hidden");
   vacio.classList.add("hidden");
   renderDashboard();
@@ -2935,7 +2956,7 @@ function renderUsuarios() {
     return;
   }
 
-  tbody.innerHTML = lista.map(({ id, u }) => {
+  tbody.innerHTML = lista.slice(0, nvaLimite.usuarios).map(({ id, u }) => {
     const estado = String(u.estado || "activo").toLowerCase();
     const bloqueado = estado === "bloqueado";
     const key = safeDomKey(id);
@@ -2977,7 +2998,7 @@ function renderUsuarios() {
           </div>
         </td>
       </tr>`;
-  }).join("");
+  }).join("") + nvaFilaVerMas("usuarios", lista.length);
 
   tbody.querySelectorAll('input[id^="saldoUser_"]').forEach(prepararInputNumerico);
 
@@ -3124,8 +3145,9 @@ function renderProveedores() {
 function cargarProveedoresPublicos() {
   db.ref("proveedoresPublicos").on("value", (snap) => {
     proveedoresPublicosCache = snap.val() || {};
+    nvaPasoListo("publicos");
     renderProveedores();
-  }, () => { proveedoresPublicosCache = {}; });
+  }, () => { proveedoresPublicosCache = {}; nvaPasoListo("publicos", true); });
 }
 
 /* =========================================================
@@ -3321,4 +3343,16 @@ document.addEventListener("DOMContentLoaded", () => {
   if (confOverlay) {
     confOverlay.addEventListener("mousedown", (e) => { if (e.target === confOverlay) confOverlay.classList.remove("show"); });
   }
+});
+
+/* =========================================================
+   FLUIDEZ: varios pedidos de redibujo seguidos = uno solo
+========================================================= */
+["renderDashboard", "renderRecargas", "renderRetiros", "renderReembolsos", "renderStock", "renderVentas", "renderVentasHoy", "renderUsuarios", "renderProveedores", "renderAdmins", "renderCategorias"].forEach((nombre) => {
+  const original = window[nombre];
+  let pendiente = 0;
+  window[nombre] = function () {
+    if (pendiente) return;
+    pendiente = setTimeout(() => { pendiente = 0; original(); }, 40);
+  };
 });

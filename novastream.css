@@ -1390,3 +1390,8 @@ body.nsInvitado .nsModalGuestCta.nsSoloInvitado{ display:block !important; }
 @media (max-width:600px){
   .nsModalImg{ width:min(100%, 280px); height:auto; margin:0 auto; }
 }
+
+/* Fluidez */
+.nsBooting.off{ visibility:hidden; transition:opacity .3s ease, visibility 0s .3s; }
+.nsReintentar{ padding:10px 22px; border-radius:10px; border:1px solid rgba(255,255,255,.2); background:transparent; color:#fff; font-weight:700; cursor:pointer; }
+@media (max-width:900px){ .nsNav{ backdrop-filter:none; background:#0b0c10; } }

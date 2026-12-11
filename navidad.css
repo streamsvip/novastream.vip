@@ -1,0 +1,24 @@
+/* NOVASTREAM · EDICIÓN NAVIDAD (ligera: solo anima transform y opacity) */
+.xmLuces{ position:fixed; top:0; left:0; right:0; height:20px; display:flex; justify-content:space-around;
+  pointer-events:none; z-index:9000; overflow:hidden; border-top:2px solid #1f7a4a; }
+.xmLuces i{ width:8px; height:12px; margin-top:1px; border-radius:50% 50% 50% 50% / 40% 40% 60% 60%;
+  background:var(--c); animation:xmBrillo 1.8s ease-in-out infinite alternate; }
+.xmLuces i:nth-child(4n+1){ --c:#ff4d5e; }
+.xmLuces i:nth-child(4n+2){ --c:#ffd166; animation-delay:.45s; }
+.xmLuces i:nth-child(4n+3){ --c:#3ddc84; animation-delay:.9s; }
+.xmLuces i:nth-child(4n){ --c:#5cc8ff; animation-delay:1.35s; }
+@keyframes xmBrillo{ from{ opacity:1; } to{ opacity:.35; } }
+
+.xmNieve{ position:fixed; inset:0; pointer-events:none; z-index:8990; overflow:hidden; }
+.xmNieve i{ position:absolute; top:-12px; border-radius:50%; background:#fff;
+  animation:xmCae linear infinite; }
+@keyframes xmCae{ to{ transform:translate3d(30px, 105vh, 0); } }
+
+.xmSaludo{ text-align:center; font-weight:800; font-size:13px; color:#ffd166; margin:6px 0; }
+
+/* Toques rojo y dorado */
+body.xmas .nsBanner{ border:2px solid #c9293d; box-shadow:0 0 0 2px #ffd166 inset, 0 8px 26px rgba(201,41,61,.28); }
+body.xmas .nsNav{ border-bottom:2px solid #c9293d; }
+body.xmas .nsCard:hover{ border-color:#ffd166; }
+
+@media (prefers-reduced-motion:reduce){ .xmNieve{ display:none; } .xmLuces i{ animation:none; } }

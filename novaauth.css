@@ -899,3 +899,5 @@ a{ text-decoration:none; }
   .naOrb, .naCard, .naAsideTitle span, .naModalBox, .naSuccessIcon{ animation:none !important; }
   .naBtn, .naAsideList li, .naCredito{ transition:none !important; }
 }
+/* Fluidez en celulares */
+@media (max-width:900px){ .naOrb{ animation:none; } }

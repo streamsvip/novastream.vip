@@ -265,10 +265,46 @@ function toastCarritoAgregado(nombre){
    la red de seguridad, para que el loader nunca se quede colgado).
 ========================================================= */
 
-function nsIntentarOcultarBooting(forzar){
-  if (!forzar && (!nsSesionListo || !nsProductosListos)) return;
+const nsLlegado = { productos: false, categorias: false, proveedores: false };
+let nsPrecargando = false;
+
+/* Espera una imagen (máximo 8 s para que una foto rota no bloquee) */
+function nsEsperarImagen(src){
+  return new Promise((listo) => {
+    if (!src) return listo();
+    const img = new Image();
+    const fin = () => { clearTimeout(t); listo(); };
+    const t = setTimeout(fin, 8000);
+    img.onload = img.onerror = fin;
+    img.src = src;
+  });
+}
+
+function nsPrecargarImagenes(){
+  const productos = Object.values(productosCache).map((p) =>
+    nsCargarImagen(p).then(nsEsperarImagen));
+  const otras = Object.values(categoriasCache || {}).map((c) => c && c.imagen)
+    .concat(Array.from(document.querySelectorAll(".nsSlide img, .nsBrandLogo"), (i) => i.src))
+    .map(nsEsperarImagen);
+  return Promise.all(productos.concat(otras));
+}
+
+function nsQuitarBooting(){
   const el = document.getElementById("nsBooting");
   if (el) el.classList.add("off");
+}
+
+function nsIntentarOcultarBooting(forzar){
+  if (forzar) { nsQuitarBooting(); return; }
+  if (nsPrecargando || !nsSesionListo || !nsLlegado.productos ||
+      !nsLlegado.categorias || !nsLlegado.proveedores) return;
+  nsPrecargando = true;
+  const texto = document.querySelector("#nsBooting span");
+  if (texto) texto.textContent = "Cargando catálogo e imágenes...";
+  nsPrecargarImagenes().catch(() => {}).then(() => {
+    nsHidratarImagenes(document);
+    setTimeout(nsQuitarBooting, 150);
+  });
 }
 
 /* =========================
@@ -580,6 +616,7 @@ function nsEscucharCatalogo(){
 
     productosCache = nuevo;
     nsProductosListos = true;
+    nsLlegado.productos = true;
     nsGuardarCacheCatalogo(nuevo);
 
     limpiarCarritoDeProductosInexistentes();
@@ -598,7 +635,9 @@ function nsEscucharProveedores(){
   nsDb.ref("proveedoresPublicos").on("value", (snap) => {
     proveedoresCache = snap.val() || {};
     actualizarEnlaceSoporte();
-  });
+    nsLlegado.proveedores = true;
+    nsIntentarOcultarBooting();
+  }, () => { nsLlegado.proveedores = true; nsIntentarOcultarBooting(); });
 }
 
 /* Escucha en vivo el nodo /categorias que se administra desde el
@@ -610,10 +649,14 @@ function nsEscucharCategorias(){
     categoriasCache = snap.val() || {};
     nsGuardarCacheCategorias(categoriasCache);
     renderizarCategorias();
+    nsLlegado.categorias = true;
+    nsIntentarOcultarBooting();
     }, (err) => {
     console.error("categorias:", err && err.message);
     categoriasCache = {};
     renderizarCategorias();
+    nsLlegado.categorias = true;
+    nsIntentarOcultarBooting();
   });
 }
 
@@ -1655,11 +1698,27 @@ document.addEventListener("DOMContentLoaded", () => {
   /* Conectar Firebase */
   nsFbInit();
 
-  /* Red de seguridad: si Firebase tarda, se muestra el modo invitado
-     para que el visitante nunca vea la interfaz "a medias". */
-  setTimeout(() => { if (!nsSesionListo) nsAplicarModoSesion(); }, 3500);
+  /* Conexión muy lenta: se ofrece reintentar, sin abrir a medias
+     (antes, a los 3.5 s se trataba al cliente como invitado y se le
+     vaciaba el carrito). */
+  setTimeout(() => {
+    const caja = document.getElementById("nsBooting");
+    if (!caja || caja.classList.contains("off")) return;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "nsReintentar"; btn.textContent = "Reintentar";
+    btn.onclick = () => location.reload();
+    caja.appendChild(btn);
+  }, 20000);
+});
 
-  /* Segunda red de seguridad: pase lo que pase, el loader "Verificando
-     tu sesión..." nunca se queda colgado en pantalla. */
-  setTimeout(() => nsIntentarOcultarBooting(true), 6000);
+/* =========================================================
+   FLUIDEZ: varios pedidos de redibujo seguidos = uno solo
+========================================================= */
+["renderizarCategorias", "renderizarProductos"].forEach((nombre) => {
+  const original = window[nombre];
+  let pendiente = 0;
+  window[nombre] = function () {
+    if (pendiente) return;
+    pendiente = setTimeout(() => { pendiente = 0; original(); }, 40);
+  };
 });

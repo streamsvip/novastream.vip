@@ -87,7 +87,9 @@ let npPanelIniciado = false;
 
 /* Pantalla de carga (v14): el panel se muestra cuando ya llegaron
    perfil, productos, stock de cada producto y ventas. */
-const npCarga = { perfil: false, productos: false, cuentas: false, ventas: false };
+const npCarga = { perfil: false, productos: false, cuentas: false, ventas: false,
+  publico: false, categorias: false, retiros: false, movimientos: false,
+  reembolsos: false, renovaciones: false, tickets: false };
 let npCargaLista = false;
 
 function npMarcarCarga(k){ npCarga[k] = true; npRevisarCarga(); }
@@ -99,7 +101,7 @@ function npRevisarCarga(){
   const hechos = claves.filter(k => npCarga[k]).length;
   const barra = document.getElementById("npLoaderBarFill");
   if (barra) barra.style.width = Math.round(15 + (hechos / claves.length) * 85) + "%";
-  if (hechos === claves.length) ocultarLoader();
+  if (hechos === claves.length) setTimeout(ocultarLoader, 150);
 }
 
 function ocultarLoader(){
@@ -112,13 +114,21 @@ function ocultarLoader(){
   if (l) { l.classList.add("oculto"); setTimeout(() => l.remove(), 450); }
 }
 
-/* Por si la conexión es lenta: nunca deja la pantalla bloqueada */
+/* Conexión lenta: se avisa; solo se entra incompleto si lo pides */
 setTimeout(() => {
   if (npCargaLista) return;
   const t = document.getElementById("npLoaderTexto");
   if (t) t.textContent = "La conexión está lenta, ya casi…";
 }, 6000);
-setTimeout(ocultarLoader, 15000);
+setTimeout(() => {
+  const caja = document.querySelector("#npLoader .npLoaderBox");
+  if (npCargaLista || !caja) return;
+  [["Reintentar", () => location.reload()], ["Entrar sin esperar", ocultarLoader]].forEach(([txt, fn]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "npBtn npBtnGhost"; b.textContent = txt; b.onclick = fn;
+    caja.appendChild(b);
+  });
+}, 25000);
 
 
 /* =========================================================
@@ -362,17 +372,19 @@ function iniciarPanel(){
   /* Ficha pública propia */
   db.ref("proveedoresPublicos/" + npUid).on("value", (s) => {
     npPublico = s.val() || {};
+    npMarcarCarga("publico");
     prepararFormSoporte();
     pintarNombreTienda();
-  }, () => { npPublico = {}; pintarNombreTienda(); });
+  }, () => { npPublico = {}; pintarNombreTienda(); npMarcarCarga("publico"); });
 
   /* Categorías (lectura pública) → combo de plataformas.
      Esta es la MISMA lista que crea el administrador desde su
      panel en /categorias. */
   db.ref("categorias").on("value", (s) => {
     npCategorias = s.val() || {};
+    npMarcarCarga("categorias");
     renderDatalistPlataformas();
-  }, () => { npCategorias = {}; });
+  }, () => { npCategorias = {}; npMarcarCarga("categorias"); });
 
   /* Productos propios */
   db.ref("productos").orderByChild("proveedorId").equalTo(npUid).on("value", (s) => {
@@ -403,32 +415,36 @@ function iniciarPanel(){
   /* Retiros propios */
   db.ref("retirosProveedores").orderByChild("proveedorId").equalTo(npUid).on("value", (s) => {
     npRetiros = s.val() || {};
+    npMarcarCarga("retiros");
     console.log("✅ retiros:", Object.keys(npRetiros).length);
     renderTablaRetiros();
     renderResumen();
     renderRetiroCalculo();
-  }, (e) => { npRetiros = {}; renderTablaRetiros(); console.error("retiros:", e.message); });
+  }, (e) => { npRetiros = {}; renderTablaRetiros(); console.error("retiros:", e.message); npMarcarCarga("retiros"); });
 
   /* Movimientos de saldo: nodo propio */
   db.ref("movimientosSaldo/" + npUid).limitToLast(60).on("value", (s) => {
     npMovimientos = s.val() || {};
+    npMarcarCarga("movimientos");
     renderMovimientos();
-  }, () => { npMovimientos = {}; renderMovimientos(); });
+  }, () => { npMovimientos = {}; renderMovimientos(); npMarcarCarga("movimientos"); });
 
   /* Reembolsos que me afectan */
   db.ref("reembolsos").orderByChild("proveedorId").equalTo(npUid).on("value", (s) => {
     npReembolsos = s.val() || {};
+    npMarcarCarga("reembolsos");
     renderReembolsos();
     renderResumen();
     renderTablaVentas();
-  }, () => { npReembolsos = {}; renderReembolsos(); });
+  }, () => { npReembolsos = {}; renderReembolsos(); npMarcarCarga("reembolsos"); });
 
   /* Renovaciones de mis productos */
   db.ref("renovaciones").orderByChild("proveedorId").equalTo(npUid).on("value", (s) => {
     npRenovaciones = s.val() || {};
+    npMarcarCarga("renovaciones");
     renderRenovaciones();
     renderResumen();
-  }, () => { npRenovaciones = {}; renderRenovaciones(); });
+  }, () => { npRenovaciones = {}; renderRenovaciones(); npMarcarCarga("renovaciones"); });
 
   /* Tickets de soporte de mis clientes */
   escucharTicketsProv();
@@ -3023,6 +3039,7 @@ function escucharTicketsProv(){
   db.ref("tickets").orderByChild("proveedorId").equalTo(npUid).on("value", (s) => {
     const antes = npTickets;
     npTickets = s.val() || {};
+    npMarcarCarga("tickets");
 
     if (npTkIniciado) {
       Object.keys(npTickets).forEach(id => {
@@ -3038,7 +3055,7 @@ function escucharTicketsProv(){
     renderTicketsProv();
     const m = $("npModalTicket");
     if (npTkActual && m && m.classList.contains("show")) { pintarTicketProv(); marcarLeidoProv(npTkActual); }
-  }, (e) => {
+  }, (e) => { npMarcarCarga("tickets");
     npTickets = {};
     renderTicketsProv();
     console.error("tickets:", e && e.message);
@@ -3800,3 +3817,15 @@ window.cerrarTicketProv         = cerrarTicketProv;
 window.filtrarTicketsProv       = filtrarTicketsProv;
 window.capturarProductoTienda  = capturarProductoTienda;
 window.elegirCategoriaPlataforma = elegirCategoriaPlataforma;
+
+/* =========================================================
+   FLUIDEZ: varios pedidos de redibujo seguidos = uno solo
+========================================================= */
+["renderResumen", "renderTablaProductos", "renderCuentasProducto", "renderTablaVentas", "renderRetiroCalculo", "renderTablaRetiros", "renderMovimientos", "renderReembolsos", "renderRenovaciones", "refrescarVencimientos"].forEach((nombre) => {
+  const original = window[nombre];
+  let pendiente = 0;
+  window[nombre] = function () {
+    if (pendiente) return;
+    pendiente = setTimeout(() => { pendiente = 0; original(); }, 40);
+  };
+});
