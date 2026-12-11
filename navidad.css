@@ -38,11 +38,28 @@ body.xmas .nsFooter{ position:relative; margin-top:56px; }
 body.xmas .nsFooter::before{ content:""; position:absolute; left:0; right:0; bottom:100%; height:36px; background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22240%22%20height%3D%2236%22%3E%3Cpath%20d%3D%22M8%2016l9%2018h-18z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M30%208l11%2026h-22z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M52%2019l8%2015h-16z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M86%2012l10%2022h-20z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M104%204l13%2030h-26z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M138%2017l8%2017h-16z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M160%2010l11%2024h-22z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M196%2014l9%2020h-18z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M218%206l12%2028h-24z%22%20fill%3D%22%23123a2b%22/%3E%3Cpath%20d%3D%22M0%2034Q60%2026%20120%2033T240%2034V36H0z%22%20fill%3D%22%23dfe9f7%22%20opacity%3D%22.55%22/%3E%3C/svg%3E") repeat-x bottom; pointer-events:none; }
 
 /* Pantallas de carga */
-.xmSaludo{ display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:10px;
-  font:700 16px Georgia,"Times New Roman",serif; color:#ffe3a1; }
-.xmSaludo svg{ width:60px; height:75px; }
+.xmCarga{ display:flex; flex-direction:column; align-items:center; text-align:center; flex-shrink:0; }
+.xmEscena{ width:min(210px,56vw); height:auto; max-height:30vh; }
+.xmTitulo{ margin-top:8px; font:700 clamp(22px,6vw,30px)/1.15 Georgia,"Times New Roman",serif; letter-spacing:.5px; color:#ffe3a1; }
+.xmMarca{ display:flex; align-items:center; gap:10px; margin:8px 0 6px; font-size:10.5px; font-weight:800; letter-spacing:5px; color:#c9d1e4; }
+.xmMarca::before, .xmMarca::after{ content:""; width:44px; height:1px; background:linear-gradient(90deg,transparent,#e3a82f); }
+.xmMarca::after{ transform:scaleX(-1); }
+.xmL1, .xmL2{ animation:xmBrillo 1.6s ease-in-out infinite alternate; }
+.xmL2{ animation-delay:-1.6s; }
+.xmBarra{ width:190px; height:4px; border-radius:9px; overflow:hidden; background:rgba(255,255,255,.09); flex-shrink:0; }
+.xmBarra::after{ content:""; display:block; width:45%; height:100%; border-radius:9px;
+  background:linear-gradient(90deg,#c4263d,#ffd166); animation:xmAvanza 1.5s ease-in-out infinite; }
+@keyframes xmAvanza{ from{ transform:translateX(-110%); } to{ transform:translateX(250%); } }
+body.xmas #nsBooting, body.xmas #naBooting, body.xmas #rgBooting, body.xmas #npLoader, body.xmas #nvaBooting{
+  background:radial-gradient(ellipse at 50% 38%,#17233f 0%,#0b0f1d 48%,#07080d 100%); }
+body.xmas .nsBootingRing, body.xmas .naBootingRing, body.xmas .rgBootingRing, body.xmas .npLoaderRing,
+body.xmas .npLoaderLogo, body.xmas .nvaBootingRing{ display:none; }
+body.xmas .npLoaderBarFill, body.xmas .nvaBootingBar span{ background:linear-gradient(90deg,#c4263d,#ffd166); }
+body.xmas .nvaBooting{ overflow-y:auto; }
+body.xmas .nvaBootingBox{ margin:auto; }
+body.xmas .nvaBootingBox .xmEscena{ max-height:22vh; }
 
 @media (max-width:760px){
   .xmFranja{ padding:10px 14px; gap:12px; } .xmFranja strong{ font-size:16px; } .xmEsfera{ display:none; }
 }
-@media (prefers-reduced-motion:reduce){ .xmNieve{ display:none; } .xmGuirnalda i, .xmEsfera{ animation:none; } }
+@media (prefers-reduced-motion:reduce){ .xmNieve{ display:none; } .xmGuirnalda i, .xmEsfera, .xmL1, .xmL2, .xmBarra::after{ animation:none; } }
